@@ -1,0 +1,56 @@
+name: SMS to Telegram
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sms-to-telegram
+  cancel-in-progress: false
+
+jobs:
+  poll:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install packages
+        run: python -m pip install requests cryptography
+
+      - name: Check SMS and send new ones
+        env:
+          TG_TOKEN: ${{ secrets.TG_TOKEN }}
+          TG_CHAT: ${{ secrets.TG_CHAT }}
+          PANEL_API_KEY: ${{ secrets.PANEL_API_KEY }}
+          STATE_KEY: ${{ secrets.STATE_KEY }}
+        run: python poll_once.py
+
+      - name: Save encrypted duplicate-check state
+        if: always()
+        run: |
+          if [ ! -f seen.enc ]; then
+            echo "State file abhi bana nahi."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add seen.enc
+
+          if git diff --cached --quiet; then
+            echo "State mein koi tabdeeli nahi."
+          else
+            git commit -m "Update encrypted SMS state"
+            git push
+          fi
